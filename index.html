@@ -235,7 +235,7 @@ const RELAY_URL = "https://script.google.com/macros/s/AKfycbwDyLcBw-2DHSyrQ7Uc3e
 // ===== SETTINGS =====
 const STORE_KEY  = "jerry_wordquest_v1";
 const ROUND_SIZE = 20;
-const TYPE_WEIGHTS = { EN_CN:25, CN_EN:20, DEF:25, FILL:30 };  // 出題比例
+const TYPE_WEIGHTS = { EN_CN:33, CN_EN:27, FILL:40 };  // 出題比例（定義題已移除，舊的定義題錯題改出中翻英）
 const INFL_RATE  = 0.10;   // 變化形題比例（穿插、不相鄰）
 const FIX_NEEDED = 2;      // 錯題要答對幾次才算「打敗」
 const OK_WAIT    = 3000;   // 答對後幾毫秒自動進下一題（NEXT 鍵隨時可按）
@@ -1716,6 +1716,7 @@ function fakeForms(word, inf){
 }
 function makeQuestion(word, type){
   const v = byWord[word], q = {word, type};
+  if (type === "DEF") type = q.type = "CN_EN";
   if (type === "INFL" && !inflectionData[word]) type = q.type = "EN_CN";
   if (type === "EN_CN"){
     q.answer = v.chinese; q.options = shuffle([v.chinese, ...pickDistractors(v, x => x.chinese, () => true)]);
@@ -1797,7 +1798,8 @@ function examItems(sel){
   const items = [];
   Object.entries(S.mistakes).forEach(([w,m]) => {
     const v = byWord[w]; if (!v || !sel.includes(unitKey(v))) return;
-    Object.keys(m.types).forEach(t => { if (t === "INFL" && !inflectionData[w]) return; items.push({word:w, type:t}); });
+    const types = new Set(Object.keys(m.types).map(t => t === "DEF" ? "CN_EN" : t));
+    types.forEach(t => { if (t === "INFL" && !inflectionData[w]) return; items.push({word:w, type:t}); });
   });
   return items;
 }
