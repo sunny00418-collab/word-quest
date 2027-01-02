@@ -2005,7 +2005,7 @@ function addXP(n){ const before = levelInfo(S.xp).lv; S.xp += n; const after = l
 function answer(i){
   const c = S.current; if (!c || c.locked || c.results.length > c.idx) return; c.locked = true;
   const q = c.questions[c.idx], v = byWord[q.word];
-  const norm = t => String(t).toLowerCase().replace(/[‘’]/g,"'").replace(/-/g," ").replace(/\s+/g," ").trim();
+  const norm = t => String(t);  // 拼字題完全比對：大小寫、空格、連字號都要一模一樣
   let typed = "";
   if (q.type === "SPELL"){
     typed = ($("#spellIn") || {}).value || "";
@@ -2048,7 +2048,7 @@ function answer(i){
   } else if (q.type === "SPELL"){
     const el = $("#spellIn"); el.disabled = true; el.classList.add(ok ? "right" : "wrong");
     document.querySelector(".spell-go").disabled = true;
-    detail = ok ? "" : `<div class="fb-s">You typed: <s>${esc(typed.trim())}</s> → <b>${esc(v.word)}</b></div>`;
+    detail = ok ? "" : `<div class="fb-s">You typed: “<s style="white-space:pre">${esc(typed)}</s>” → <b>${esc(v.word)}</b></div>`;
   } else if (q.type === "INFL"){
     const inf = inflectionData[q.word];
     detail = `<div class="fb-s">${esc(v.word)} → <b>${esc(inf.inflected)}</b> (${inf.form==="past"?"past tense":"plural"})</div>`;
