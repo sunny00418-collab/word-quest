@@ -90,7 +90,12 @@ button{font-family:inherit;touch-action:manipulation;cursor:pointer;border:none;
 .qcount{font-size:14px;color:var(--muted);font-weight:800;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
 .tag{font-size:12px;font-weight:900;padding:3px 10px;border-radius:20px;color:#000}
 .t-EN_CN{background:var(--cyan)} .t-CN_EN{background:var(--yellow)} .t-DEF{background:#b78bff}
-.t-FILL{background:var(--green)} .t-INFL{background:var(--orange)}
+.t-FILL{background:var(--green)} .t-INFL{background:var(--orange)} .t-SPELL{background:#c4a7ff}
+.spell-hint{font-size:22px;letter-spacing:6px;font-weight:900;color:var(--muted);margin-top:10px;font-family:monospace}
+.spell-box{display:flex;gap:10px;margin-top:14px}
+.spell-in{flex:1;min-width:0;font-size:24px;font-weight:800;padding:14px;border-radius:14px;border:3px solid var(--line);background:var(--panel2);color:inherit;text-align:center}
+.spell-in.right{border-color:var(--green)} .spell-in.wrong{border-color:#ef4444;text-decoration:line-through}
+.spell-go{font-size:20px;font-weight:900;padding:0 20px;border-radius:14px;border:0;background:#8b5cf6;color:#fff}
 .qcard{text-align:center;padding:22px 16px;min-height:150px;display:flex;flex-direction:column;justify-content:center;gap:10px}
 .ask{font-size:15px;color:var(--muted);font-weight:800}
 .big{font-size:38px;font-weight:900;line-height:1.2;word-break:break-word}
@@ -1562,8 +1567,8 @@ const fakeBlock = ["funguses","griped"];
 
 /* ===================== HELPERS ===================== */
 const $ = s => document.querySelector(s);
-const TYPE_LABEL = {EN_CN:"English → Chinese", CN_EN:"Chinese → English", DEF:"Definition", FILL:"Fill in the Blank", INFL:"Word Forms"};
-const TYPE_SHORT = {EN_CN:"EN→CN", CN_EN:"CN→EN", DEF:"Definition", FILL:"Fill-in", INFL:"Word Form"};
+const TYPE_LABEL = {EN_CN:"English → Chinese", CN_EN:"Chinese → English", DEF:"Definition", FILL:"Fill in the Blank", INFL:"Word Forms", SPELL:"Spelling"};
+const TYPE_SHORT = {EN_CN:"EN→CN", CN_EN:"CN→EN", DEF:"Definition", FILL:"Fill-in", INFL:"Word Form", SPELL:"Spelling"};
 const TEACHER_NAME = {F:"Teacher F", C:"Teacher C"};
 const byWord = {};
 vocabData.forEach(v => {
@@ -1733,6 +1738,8 @@ function makeQuestion(word, type){
   } else if (type === "INFL"){
     const inf = inflectionData[word];
     q.answer = inf.inflected; q.options = shuffle([inf.inflected, ...fakeForms(word, inf)]);
+  } else if (type === "SPELL"){
+    q.answer = v.word; q.options = [];
   }
   return q;
 }
@@ -1787,18 +1794,15 @@ function startGym(onlyWords){
   if (onlyWords) act = act.filter(([w]) => onlyWords.includes(w));
   if (!act.length){ toast("No mistakes to fix — amazing! 🎉"); return; }
   const picked = shuffle(act).sort((a,b) => b[1].count - a[1].count).slice(0, ROUND_SIZE);
-  const qs = shuffle(picked.map(([w,m]) => {
-    let t = weightedType(m.lastType);
-    if (inflectionData[w] && m.lastType !== "INFL" && Math.random() < .12) t = "INFL";
-    return makeQuestion(w, t);
-  }));
+  const qs = shuffle(picked.map(([w]) => makeQuestion(w, "SPELL")));  // 錯題練習一律拼字題
   beginRound("gym", qs, "💪 Mistake Gym");
 }
 function examItems(sel){
   const items = [];
   Object.entries(S.mistakes).forEach(([w,m]) => {
     const v = byWord[w]; if (!v || !sel.includes(unitKey(v))) return;
-    const types = new Set(Object.keys(m.types).map(t => t === "DEF" ? "CN_EN" : t));
+    const types = new Set(Object.keys(m.types).filter(t => t !== "SPELL").map(t => t === "DEF" ? "CN_EN" : t));
+    if (!types.size) types.add("CN_EN");
     types.forEach(t => { if (t === "INFL" && !inflectionData[w]) return; items.push({word:w, type:t}); });
   });
   return items;
@@ -1966,6 +1970,10 @@ function questionBody(q){
   if (q.type === "DEF") return `<div class="ask">Which word matches this definition?</div><div class="def">“${esc(v.def)}”</div>
     ${q.usedHint ? `<div class="hintbox">${esc(v.defZH)}</div>` : `<button class="hint-btn" onclick="useHint()">💡 Chinese hint (half XP)</button>`}`;
   if (q.type === "FILL") return `<div class="ask">Fill in the blank.</div><div class="sent">${esc(v.sentence).replace(/______/g,'<span class="blank">?</span>')}</div>`;
+  if (q.type === "SPELL"){
+    const hint = v.word.split("").map(ch => /[a-z]/i.test(ch) ? "_" : ch === " " ? "\u00a0\u00a0" : ch).join(" ");
+    return `<div class="ask">Spell the word. 拼出這個單字</div><div class="big zh">${esc(v.chinese)}${spk}</div><div class="pos">${esc(v.pos.replace("*",""))} · ${v.word.replace(/[^a-z]/gi,"").length} letters</div><div class="spell-hint">${esc(hint)}</div>`;
+  }
   if (q.type === "INFL"){ const inf = inflectionData[q.word];
     return `<div class="ask">What is the <b style="color:var(--orange)">${inf.form==="past"?"PAST TENSE":"PLURAL"}</b> of…</div><div class="big">${esc(v.word)}${spk}</div><div class="pos">${esc(v.chinese)} · ${esc(inf.hint)}</div>`; }
 }
@@ -1979,9 +1987,12 @@ function renderQuiz(){
     <div class="pbar"><div style="width:${c.idx/n*100}%"></div></div>
     <div class="qcount"><span>Question ${c.idx+1} / ${n}</span><span class="tag t-${q.type}">${TYPE_LABEL[q.type]}</span></div>
     <div class="card qcard">${questionBody(q)}</div>
-    <div class="opts">${q.options.map((o,i) => `<button class="opt" onclick="answer(${i})">${esc(o)}</button>`).join("")}</div>
+    ${q.type === "SPELL"
+      ? `<div class="spell-box"><input id="spellIn" class="spell-in" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" placeholder="type here…" onkeydown="if(event.key==='Enter') answer(-1)"><button class="spell-go" onclick="answer(-1)">✔</button></div>`
+      : `<div class="opts">${q.options.map((o,i) => `<button class="opt" onclick="answer(${i})">${esc(o)}</button>`).join("")}</div>`}
     <div id="fb"></div>`;
   show("quiz");
+  if (q.type === "SPELL") setTimeout(() => { const el = $("#spellIn"); if (el) el.focus(); }, 50);
 }
 function useHint(){ const q = S.current.questions[S.current.idx]; q.usedHint = true; save(); $(".qcard").innerHTML = questionBody(q); }
 
@@ -1994,7 +2005,13 @@ function addXP(n){ const before = levelInfo(S.xp).lv; S.xp += n; const after = l
 function answer(i){
   const c = S.current; if (!c || c.locked || c.results.length > c.idx) return; c.locked = true;
   const q = c.questions[c.idx], v = byWord[q.word];
-  const ok = q.options[i].toLowerCase() === q.answer.toLowerCase();
+  const norm = t => String(t).toLowerCase().replace(/[‘’]/g,"'").replace(/-/g," ").replace(/\s+/g," ").trim();
+  let typed = "";
+  if (q.type === "SPELL"){
+    typed = ($("#spellIn") || {}).value || "";
+    if (!typed.trim()){ c.locked = false; toast("Type the word first! 先打字喔"); return; }
+  }
+  const ok = q.type === "SPELL" ? norm(typed) === norm(q.answer) : q.options[i].toLowerCase() === q.answer.toLowerCase();
   const W = S.words[q.word] || {s:0, c:0, w:0};
   let gain = 0, fixedNow = false;
   S.totalQ++;
@@ -2028,6 +2045,10 @@ function answer(i){
     detail = `<div class="fb-s">${full}</div><div class="fb-zh">${esc(sentenceZH[v.word]||"")}</div>`;
   } else if (q.type === "DEF"){
     detail = `<div class="fb-s">${esc(v.def)}</div><div class="fb-zh">${esc(v.defZH)}</div>`;
+  } else if (q.type === "SPELL"){
+    const el = $("#spellIn"); el.disabled = true; el.classList.add(ok ? "right" : "wrong");
+    document.querySelector(".spell-go").disabled = true;
+    detail = ok ? "" : `<div class="fb-s">You typed: <s>${esc(typed.trim())}</s> → <b>${esc(v.word)}</b></div>`;
   } else if (q.type === "INFL"){
     const inf = inflectionData[q.word];
     detail = `<div class="fb-s">${esc(v.word)} → <b>${esc(inf.inflected)}</b> (${inf.form==="past"?"past tense":"plural"})</div>`;
